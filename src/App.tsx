@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 
 type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
 type Card = { id: string; rank: number; suit: Suit };
-type Mode = 'classic' | 'quick';
+type Mode = 'classic' | 'quick' | 'local';
 type WarStyle = 'casual' | 'standard' | 'brutal';
 type Screen = 'menu' | 'playing' | 'finished';
 type Outcome = 'player' | 'cpu' | 'tie';
@@ -153,7 +153,7 @@ function App() {
     setRound(0);
     setBattle(null);
     setHistory([]);
-    setMessage(mode === 'classic' ? 'Classic War. Win every card you can.' : `Quick match. First to ${TARGET_SCORE} points wins.`);
+    setMessage(mode === 'classic' ? 'Classic War. Win every card you can.' : mode === 'local' ? `Local Duel. Player 1 vs Player 2 — first to ${TARGET_SCORE} points wins.` : `Quick match. First to ${TARGET_SCORE} points wins.`);
     setIsDealing(false);
     setScreen('playing');
   }, [mode]);
@@ -246,7 +246,7 @@ function App() {
       : `${roundText}${rankName(cpuFace.rank)} ${SUIT_SYMBOL[cpuFace.suit]} beats ${rankName(playerFace.rank)} ${SUIT_SYMBOL[playerFace.suit]} — CPU takes it.`);
     setIsDealing(true);
 
-    const quickWinner = mode === 'quick'
+    const quickWinner = mode !== 'classic'
       ? (playerScore + (result === 'player' ? 1 : 0) >= TARGET_SCORE ? 'player'
         : cpuScore + (result === 'cpu' ? 1 : 0) >= TARGET_SCORE ? 'cpu'
           : nextPlayerDeck.length === 0 || nextCpuDeck.length === 0
@@ -319,6 +319,9 @@ function App() {
               <button className={`mode-option ${mode === 'quick' ? 'selected' : ''}`} onClick={() => setMode('quick')} aria-pressed={mode === 'quick'}>
                 <span className="mode-icon">⚡</span><strong>QUICK MATCH</strong><small>Fast rounds. First to {TARGET_SCORE} points wins.</small><i>{mode === 'quick' ? 'SELECTED' : 'SELECT'}</i>
               </button>
+              <button className={`mode-option ${mode === 'local' ? 'selected' : ''}`} onClick={() => setMode('local')} aria-pressed={mode === 'local'}>
+                <span className="mode-icon">♟</span><strong>LOCAL DUEL</strong><small>Two human players on one device. First to {TARGET_SCORE} points wins.</small><i>{mode === 'local' ? 'SELECTED' : 'SELECT'}</i>
+              </button>
             </div>
             <div className="setup-heading setup-heading-second"><span>02</span><div><strong>WAR INTENSITY</strong><small>How many cards are burned before a showdown?</small></div></div>
             <div className="war-options">
@@ -342,27 +345,27 @@ function App() {
       {screen !== 'menu' && (
         <section className="game-content" aria-label="Card game">
           <div className="intro">
-            <p className="eyebrow">{mode === 'classic' ? 'CLASSIC WAR · FULL DECK' : `QUICK MATCH · FIRST TO ${TARGET_SCORE}`}</p>
+            <p className="eyebrow">{mode === 'classic' ? 'CLASSIC WAR · FULL DECK' : mode === 'local' ? `LOCAL DUEL · FIRST TO ${TARGET_SCORE}` : `QUICK MATCH · FIRST TO ${TARGET_SCORE}`}</p>
             <h1>{screen === 'finished' ? <>{gameWinner === 'player' ? 'You own' : gameWinner === 'cpu' ? 'The CPU owns' : 'A perfect'} <span>the table.</span></> : <>Ready to go <span>to war?</span></>}</h1>
-            <p className="intro-copy">{mode === 'classic' ? 'Win the pile and grow your deck. Empty your opponent’s deck to win.' : `Win rounds and reach ${TARGET_SCORE} points before the CPU.`}</p>
+            <p className="intro-copy">{mode === 'classic' ? 'Win the pile and grow your deck. Empty your opponent’s deck to win.' : mode === 'local' ? 'Two players. One device. Take turns around the table and settle the score.' : `Win rounds and reach ${TARGET_SCORE} points before the CPU.`}</p>
           </div>
           {screen === 'finished' && <div className={`victory-overlay ${gameWinner === 'player' ? 'victory-win' : gameWinner === 'cpu' ? 'victory-loss' : 'victory-draw'}`} role="status" aria-live="polite"><div className="confetti" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--i': index } as CSSProperties} />)}</div><div className="victory-card"><span className="victory-icon">{gameWinner === 'player' ? '♛' : gameWinner === 'cpu' ? '⚔' : '✦'}</span><p className="eyebrow">{gameWinner === 'player' ? 'CHAMPION' : gameWinner === 'cpu' ? 'MATCH OVER' : 'DEAD EVEN'}</p><h2>{gameWinner === 'player' ? 'Victory is yours.' : gameWinner === 'cpu' ? 'The CPU wins.' : 'A draw.'}</h2><p>{gameWinner === 'player' ? 'A masterful run. The crown is yours.' : gameWinner === 'cpu' ? 'The cards had other plans. Ready for a rematch?' : 'Neither side could claim the table.'}</p><button className="deal-button" onClick={startGame}><span>PLAY AGAIN</span><span className="button-arrow">↗</span></button><button className="victory-menu" onClick={backToMenu}>BACK TO LOBBY</button></div></div>}
           <section className="scoreboard" aria-label="Scoreboard">
             <div className={`score-side ${(mode === 'classic' ? playerDeck.length : playerScore) > (mode === 'classic' ? cpuDeck.length : cpuScore) ? 'is-ahead' : ''}`}>
-              <span className="score-label">YOU</span>
+              <span className="score-label">{mode === 'local' ? 'PLAYER 1' : 'YOU'}</span>
               <strong>{mode === 'classic' ? playerDeck.length : playerScore}</strong>
               <span className="score-caption">{mode === 'classic' ? 'YOUR DECK' : 'POINTS'}</span>
             </div>
             <div className="score-center"><span className="round-label">ROUND</span><strong>{String(round).padStart(2, '0')}</strong><span className="round-divider"><i /></span><span className="target-label">{mode === 'classic' ? '52 CARDS' : `FIRST TO ${TARGET_SCORE}`}</span></div>
             <div className={`score-side score-side-right ${(mode === 'classic' ? cpuDeck.length : cpuScore) > (mode === 'classic' ? playerDeck.length : playerScore) ? 'is-ahead' : ''}`}>
-              <span className="score-label">OPPONENT</span><strong>{mode === 'classic' ? cpuDeck.length : cpuScore}</strong><span className="score-caption">{mode === 'classic' ? 'CPU DECK' : 'CPU POINTS'}</span>
+              <span className="score-label">{mode === 'local' ? 'PLAYER 2' : 'OPPONENT'}</span><strong>{mode === 'classic' ? cpuDeck.length : cpuScore}</strong><span className="score-caption">{mode === 'classic' ? 'CPU DECK' : mode === 'local' ? 'POINTS' : 'CPU POINTS'}</span>
             </div>
           </section>
-          <div className="deck-counts"><span>♠ YOUR DECK <b>{playerDeck.length} CARDS</b></span><span>CPU DECK <b>{cpuDeck.length} CARDS ♣</b></span></div>
+          <div className="deck-counts"><span>♠ {mode === 'local' ? 'PLAYER 1' : 'YOUR'} DECK <b>{playerDeck.length} CARDS</b></span><span>{mode === 'local' ? 'PLAYER 2' : 'CPU'} DECK <b>{cpuDeck.length} CARDS ♣</b></span></div>
           <section className="battlefield" aria-label="Current cards">
-            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> {avatar} YOUR HAND</div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /></div><span className="card-owner">PLAYER</span></div>
+            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> {avatar} {mode === 'local' ? 'PLAYER 1' : 'YOUR'} HAND</div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /></div><span className="card-owner">PLAYER</span></div>
             <div className="versus"><span>VS</span><i /></div>
-            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /></div><span className="card-owner">COMPUTER</span></div>
+            <div className="player-zone"><div className="zone-heading zone-heading-right">{mode === 'local' ? 'PLAYER 2' : 'CPU'} HAND <span className="zone-indicator" /></div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /></div><span className="card-owner">{mode === 'local' ? 'PLAYER 2' : 'COMPUTER'}</span></div>
           </section>
           <div className={`game-message ${screen === 'finished' ? 'message-final' : ''}`} role="status" aria-live="polite"><span className="message-spark">✦</span>{message}<span className="message-spark">✦</span></div>
           {battle?.wars ? <p className="war-announcement">⚔ {battle.wars} WAR SHOWDOWN{battle.wars > 1 ? 'S' : ''} · {BURN_COUNT[warStyle]} CARDS DOWN EACH</p> : null}
