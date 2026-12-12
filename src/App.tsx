@@ -127,7 +127,7 @@ function App() {
       setStats((current) => ({
         ...current,
         roundsWon: current.roundsWon + 1,
-        warsWon: current.warsWon + warCount,
+        warsWon: current.warsWon + (warCount > 0 ? 1 : 0),
       }));
       setMessage(warCount
         ? `You won the war after ${warCount} showdown${warCount === 1 ? '' : 's'} — point to you!`
