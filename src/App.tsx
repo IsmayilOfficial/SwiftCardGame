@@ -134,7 +134,7 @@ function App() {
 
   const gameWinner: Outcome | null = screen !== 'finished'
     ? null
-    : mode === 'quick'
+    : mode !== 'classic'
       ? playerScore === cpuScore ? 'tie' : playerScore > cpuScore ? 'player' : 'cpu'
       : playerDeck.length === 0 && cpuDeck.length === 0
         ? 'tie'
