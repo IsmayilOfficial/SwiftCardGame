@@ -6,6 +6,8 @@ type Mode = 'classic' | 'quick';
 type WarStyle = 'casual' | 'standard' | 'brutal';
 type Screen = 'menu' | 'playing' | 'finished';
 type Outcome = 'player' | 'cpu' | 'tie';
+type TableTheme = 'emerald' | 'midnight' | 'royal';
+type Avatar = '♠' | '♛' | '🦊' | '🐺' | '🦁';
 type Battle = { player: Card; cpu: Card; outcome: Outcome; wars: number; round: number };
 type Career = { matches: number; wins: number; losses: number; wars: number; streak: number; bestStreak: number };
 
@@ -13,6 +15,8 @@ const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const SUIT_SYMBOL: Record<Suit, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 const TARGET_SCORE = 10;
 const CAREER_KEY = 'swiftcardgame-career-v3';
+const AVATARS: Avatar[] = ['♠', '♛', '🦊', '🐺', '🦁'];
+const THEMES: { id: TableTheme; name: string }[] = [{ id: 'emerald', name: 'Emerald' }, { id: 'midnight', name: 'Midnight' }, { id: 'royal', name: 'Royal' }];
 const BURN_COUNT: Record<WarStyle, number> = { casual: 1, standard: 3, brutal: 5 };
 const emptyCareer: Career = { matches: 0, wins: 0, losses: 0, wars: 0, streak: 0, bestStreak: 0 };
 
@@ -61,7 +65,7 @@ function loadCareer(): Career {
   }
 }
 
-function playCue(enabled: boolean, win: boolean) {
+function playCue(enabled: boolean, win: boolean, victory = false) {
   if (!enabled) return;
   const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return;
@@ -70,15 +74,15 @@ function playCue(enabled: boolean, win: boolean) {
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(win ? 620 : 240, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(win ? 920 : 160, context.currentTime + 0.16);
+    oscillator.frequency.setValueAtTime(victory ? 523 : win ? 620 : 240, context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(victory ? 1046 : win ? 920 : 160, context.currentTime + (victory ? 0.42 : 0.16));
     gain.gain.setValueAtTime(0.0001, context.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.07, context.currentTime + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.23);
     oscillator.connect(gain);
     gain.connect(context.destination);
     oscillator.start();
-    oscillator.stop(context.currentTime + 0.24);
+    oscillator.stop(context.currentTime + (victory ? 0.52 : 0.24));
     oscillator.onended = () => void context.close();
   } catch {
     // Audio is optional; it must never block a game.
@@ -104,6 +108,9 @@ function App() {
   const [mode, setMode] = useState<Mode>('classic');
   const [warStyle, setWarStyle] = useState<WarStyle>('standard');
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [tableTheme, setTableTheme] = useState<TableTheme>('emerald');
+  const [avatar, setAvatar] = useState<Avatar>('♠');
+  const [installAvailable, setInstallAvailable] = useState(false);
   const [playerDeck, setPlayerDeck] = useState<Card[]>([]);
   const [cpuDeck, setCpuDeck] = useState<Card[]>([]);
   const [playerScore, setPlayerScore] = useState(0);
@@ -114,6 +121,12 @@ function App() {
   const [message, setMessage] = useState('Choose your game and enter the arena.');
   const [isDealing, setIsDealing] = useState(false);
   const [career, setCareer] = useState<Career>(loadCareer);
+  useEffect(() => {
+    const handlePrompt = () => setInstallAvailable(true);
+    window.addEventListener('swiftcard-prompt-available', handlePrompt);
+    window.addEventListener('swiftcard-prompt-used', () => setInstallAvailable(false));
+    return () => { window.removeEventListener('swiftcard-prompt-available', handlePrompt); };
+  }, []);
 
   const gameWinner: Outcome | null = screen !== 'finished'
     ? null
@@ -152,7 +165,7 @@ function App() {
       streak: result === 'player' ? current.streak + 1 : result === 'cpu' ? 0 : current.streak,
       bestStreak: result === 'player' ? Math.max(current.bestStreak, current.streak + 1) : current.bestStreak,
     }));
-    playCue(soundEnabled, result === 'player');
+    playCue(soundEnabled, result === 'player', result === 'player');
   }, [soundEnabled]);
 
   const deal = useCallback(() => {
@@ -265,7 +278,7 @@ function App() {
   }, [screen, deal, startGame]);
 
   return (
-    <main className="game-shell">
+    <main className={`game-shell theme-${tableTheme}`}>
       <div className="ambient ambient-one" aria-hidden="true" />
       <div className="ambient ambient-two" aria-hidden="true" />
       <header className="topbar">
@@ -273,6 +286,7 @@ function App() {
           <span className="brand-mark">♠</span><span>SWIFT<span className="brand-light">CARD</span></span>
         </a>
         <div className="topbar-actions">
+          {installAvailable && <button className="sound-toggle" onClick={() => window.dispatchEvent(new Event('swiftcard-install'))}>⇩ INSTALL</button>}
           <button className="sound-toggle" onClick={() => setSoundEnabled((value) => !value)} aria-pressed={soundEnabled}>
             <span>{soundEnabled ? '♫' : '♪'}</span> SOUND {soundEnabled ? 'ON' : 'OFF'}
           </button>
@@ -310,6 +324,10 @@ function App() {
                 </button>
               ))}
             </div>
+            <div className="setup-heading setup-heading-second"><span>03</span><div><strong>YOUR PLAYER</strong><small>Choose your table identity</small></div></div>
+            <div className="avatar-options" aria-label="Choose player avatar">{AVATARS.map((item) => <button key={item} className={`avatar-option ${avatar === item ? 'selected' : ''}`} onClick={() => setAvatar(item)} aria-label={`Choose avatar ${item}`} aria-pressed={avatar === item}>{item}</button>)}</div>
+            <div className="setup-heading setup-heading-second"><span>04</span><div><strong>TABLE THEME</strong><small>Set the mood for your match</small></div></div>
+            <div className="theme-options">{THEMES.map((item) => <button key={item.id} className={`theme-option theme-swatch-${item.id} ${tableTheme === item.id ? 'selected' : ''}`} onClick={() => setTableTheme(item.id)} aria-pressed={tableTheme === item.id}>{item.name}</button>)}</div>
             <button className="deal-button start-button" onClick={startGame}><span>ENTER THE ARENA</span><span className="button-arrow">↗</span></button>
             <p className="menu-footnote">A fair shuffle. No pay-to-win. Just you and the cards.</p>
           </div>
@@ -324,6 +342,7 @@ function App() {
             <h1>{screen === 'finished' ? <>{gameWinner === 'player' ? 'You own' : gameWinner === 'cpu' ? 'The CPU owns' : 'A perfect'} <span>the table.</span></> : <>Ready to go <span>to war?</span></>}</h1>
             <p className="intro-copy">{mode === 'classic' ? 'Win the pile and grow your deck. Empty your opponent’s deck to win.' : `Win rounds and reach ${TARGET_SCORE} points before the CPU.`}</p>
           </div>
+          {screen === 'finished' && <div className={`victory-overlay ${gameWinner === 'player' ? 'victory-win' : gameWinner === 'cpu' ? 'victory-loss' : 'victory-draw'}`} role="status" aria-live="polite"><div className="confetti" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--i': index } as React.CSSProperties} />)}</div><div className="victory-card"><span className="victory-icon">{gameWinner === 'player' ? '♛' : gameWinner === 'cpu' ? '⚔' : '✦'}</span><p className="eyebrow">{gameWinner === 'player' ? 'CHAMPION' : gameWinner === 'cpu' ? 'MATCH OVER' : 'DEAD EVEN'}</p><h2>{gameWinner === 'player' ? 'Victory is yours.' : gameWinner === 'cpu' ? 'The CPU wins.' : 'A draw.'}</h2><p>{gameWinner === 'player' ? 'A masterful run. The crown is yours.' : gameWinner === 'cpu' ? 'The cards had other plans. Ready for a rematch?' : 'Neither side could claim the table.'}</p><button className="deal-button" onClick={startGame}><span>PLAY AGAIN</span><span className="button-arrow">↗</span></button><button className="victory-menu" onClick={backToMenu}>BACK TO LOBBY</button></div></div>}
           <section className="scoreboard" aria-label="Scoreboard">
             <div className={`score-side ${(mode === 'classic' ? playerDeck.length : playerScore) > (mode === 'classic' ? cpuDeck.length : cpuScore) ? 'is-ahead' : ''}`}>
               <span className="score-label">YOU</span>
@@ -337,9 +356,9 @@ function App() {
           </section>
           <div className="deck-counts"><span>♠ YOUR DECK <b>{playerDeck.length} CARDS</b></span><span>CPU DECK <b>{cpuDeck.length} CARDS ♣</b></span></div>
           <section className="battlefield" aria-label="Current cards">
-            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> YOUR HAND</div><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /><span className="card-owner">PLAYER</span></div>
+            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> {avatar} YOUR HAND</div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /><span className="card-owner">PLAYER</span></div></div>
             <div className="versus"><span>VS</span><i /></div>
-            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /><span className="card-owner">COMPUTER</span></div>
+            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /><span className="card-owner">COMPUTER</span></div></div>
           </section>
           <div className={`game-message ${screen === 'finished' ? 'message-final' : ''}`} role="status" aria-live="polite"><span className="message-spark">✦</span>{message}<span className="message-spark">✦</span></div>
           {battle?.wars ? <p className="war-announcement">⚔ {battle.wars} WAR SHOWDOWN{battle.wars > 1 ? 'S' : ''} · {BURN_COUNT[warStyle]} CARDS DOWN EACH</p> : null}
