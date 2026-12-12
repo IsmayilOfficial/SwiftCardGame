@@ -169,3 +169,8 @@ button:focus-visible,a:focus-visible { outline:2px solid #e1c48e; outline-offset
 .victory-loss .confetti,.victory-draw .confetti { opacity:.12; }
 @media (max-width:540px) { .avatar-options { justify-content:space-between; } .avatar-option { width:39px; height:39px; } .victory-card { padding:30px 21px 23px; } }
 @media (prefers-reduced-motion:reduce) { .menu-card,.card-stage-dealing .playing-card,.card-winner,.confetti i,.victory-card { animation:none!important; } }
+
+
+/* Phase 5: local two-player table layout */
+@media (min-width:700px) { .mode-options:has(.mode-option:nth-child(3)) { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:699px) { .mode-options:has(.mode-option:nth-child(3)) { grid-template-columns:1fr; } .mode-options:has(.mode-option:nth-child(3)) .mode-option { min-height:104px; } }
