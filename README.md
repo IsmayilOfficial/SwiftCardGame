@@ -1,27 +1,36 @@
 # SwiftCardGame
 
-A polished, responsive War-inspired card game built with React 19, TypeScript, and Vite.
+A polished, responsive War card game built with React 19, TypeScript, and Vite.
 
-## Play
+## Game modes
 
-- Deal cards to reveal a random rank for you and the CPU.
-- The higher card wins the round and earns one point.
-- A tie triggers a **War**: each side burns three hidden draws, then reveals a new face-up card. The process repeats if the showdown is tied.
-- First to **10 points** wins the match.
-- Press **Space** to deal the next round (or start a new match after a win).
-- Use the reset button at any time to start over.
+### Classic War
+A standard 52-card deck is shuffled and split evenly between you and the CPU. Each turn, both players reveal the top card. The higher rank wins the battle pile, which is placed at the bottom of the winner's deck. The match ends when one player runs out of cards.
 
-> This is a quick-play War-inspired duel with random draws, rather than a finite 52-card deck simulation.
+### Quick Match
+Play from the same shuffled 52-card deck, but cards in each battle are discarded. The first player to 10 points wins. If a deck runs out first, the current score decides the match.
+
+## War intensity
+
+When ranks tie, each player burns a selected number of face-down cards and then reveals another face-up card:
+- **Casual:** 1 face-down card.
+- **Standard:** 3 face-down cards (traditional War).
+- **Brutal:** 5 face-down cards.
+
+If a player cannot complete a War showdown, the other player wins the battle. If neither can continue, the match is a draw.
 
 ## Features
 
-- Responsive dark-felt table design with gold accents.
-- Animated card reveals and winner highlighting.
-- Live scoreboard, round counter, and recent-round history.
-- Optional sound cues (off by default).
-- Career stats saved locally in your browser.
-- Keyboard support, accessible labels, and reduced-motion support.
-- No account, backend, or external game service required.
+- Full 52-card deck with four suits and a randomized shuffle.
+- Classic War and Quick Match game modes.
+- Selectable War intensity.
+- Card counts, round history, and match result screen.
+- Optional sound cues.
+- Career record saved locally in your browser.
+- Keyboard support, responsive layout, and reduced-motion support.
+- No account or backend required.
+
+> War is fundamentally a game of chance: both players follow the same rules and neither makes strategic choices, so this version offers rule intensity rather than a misleading CPU skill setting.
 
 ## Development
 
@@ -42,4 +51,4 @@ npm run build
 - React 19
 - TypeScript
 - Vite
-- Tailwind CSS 4 (CSS entry point)
+- Tailwind CSS 4
