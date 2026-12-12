@@ -1,309 +1,377 @@
 import { useCallback, useEffect, useState } from 'react';
 
-type Side = 'player' | 'cpu' | 'tie';
-type Round = { player: number; cpu: number; winner: Side; number: number; wars: number };
-type Stats = { roundsWon: number; roundsLost: number; warsWon: number; ties: number };
+type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+type Card = { id: string; rank: number; suit: Suit };
+type Mode = 'classic' | 'quick';
+type WarStyle = 'casual' | 'standard' | 'brutal';
+type Screen = 'menu' | 'playing' | 'finished';
+type Outcome = 'player' | 'cpu' | 'tie';
+type Battle = { player: Card; cpu: Card; outcome: Outcome; wars: number; round: number };
+type Career = { matches: number; wins: number; losses: number; wars: number; streak: number; bestStreak: number };
 
+const SUITS: Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
+const SUIT_SYMBOL: Record<Suit, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 const TARGET_SCORE = 10;
-const MIN_CARD = 2;
-const MAX_CARD = 14;
-const MAX_WARS_PER_ROUND = 8;
-const STATS_KEY = 'swiftcardgame-stats-v2';
+const CAREER_KEY = 'swiftcardgame-career-v3';
+const BURN_COUNT: Record<WarStyle, number> = { casual: 1, standard: 3, brutal: 5 };
+const emptyCareer: Career = { matches: 0, wins: 0, losses: 0, wars: 0, streak: 0, bestStreak: 0 };
 
-const emptyStats: Stats = { roundsWon: 0, roundsLost: 0, warsWon: 0, ties: 0 };
-
-function drawRandomCard(): number {
-  return Math.floor(Math.random() * (MAX_CARD - MIN_CARD + 1)) + MIN_CARD;
+function shuffle<T,>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 
-function cardName(value: number): string {
-  if (value === 11) return 'Jack';
-  if (value === 12) return 'Queen';
-  if (value === 13) return 'King';
-  if (value === 14) return 'Ace';
-  return String(value);
+function makeDeck(): Card[] {
+  return shuffle(SUITS.flatMap((suit) =>
+    Array.from({ length: 13 }, (_, index) => ({
+      id: `${suit}-${index + 2}`,
+      rank: index + 2,
+      suit,
+    }))
+  ));
 }
 
-function playCue(enabled: boolean, won: boolean) {
-  if (!enabled || typeof window === 'undefined') return;
+function rankName(rank: number): string {
+  if (rank === 11) return 'Jack';
+  if (rank === 12) return 'Queen';
+  if (rank === 13) return 'King';
+  if (rank === 14) return 'Ace';
+  return String(rank);
+}
+
+function loadCareer(): Career {
+  try {
+    const raw = window.localStorage.getItem(CAREER_KEY);
+    if (!raw) return emptyCareer;
+    const value = JSON.parse(raw) as Partial<Career>;
+    return {
+      matches: Number(value.matches) || 0,
+      wins: Number(value.wins) || 0,
+      losses: Number(value.losses) || 0,
+      wars: Number(value.wars) || 0,
+      streak: Number(value.streak) || 0,
+      bestStreak: Number(value.bestStreak) || 0,
+    };
+  } catch {
+    return emptyCareer;
+  }
+}
+
+function playCue(enabled: boolean, win: boolean) {
+  if (!enabled) return;
   const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return;
-
   try {
     const context = new AudioContextClass();
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(won ? 660 : 260, context.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(won ? 880 : 180, context.currentTime + 0.13);
+    oscillator.frequency.setValueAtTime(win ? 620 : 240, context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(win ? 920 : 160, context.currentTime + 0.16);
     gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.2);
+    gain.gain.exponentialRampToValueAtTime(0.07, context.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.23);
     oscillator.connect(gain);
     gain.connect(context.destination);
     oscillator.start();
-    oscillator.stop(context.currentTime + 0.21);
+    oscillator.stop(context.currentTime + 0.24);
     oscillator.onended = () => void context.close();
   } catch {
-    // Audio is an optional enhancement; gameplay remains available if it is blocked.
+    // Audio is optional; it must never block a game.
   }
 }
 
-function loadStats(): Stats {
-  if (typeof window === 'undefined') return emptyStats;
-  try {
-    const saved = window.localStorage.getItem(STATS_KEY);
-    if (!saved) return emptyStats;
-    const parsed = JSON.parse(saved) as Partial<Stats>;
-    return {
-      roundsWon: Number(parsed.roundsWon) || 0,
-      roundsLost: Number(parsed.roundsLost) || 0,
-      warsWon: Number(parsed.warsWon) || 0,
-      ties: Number(parsed.ties) || 0,
-    };
-  } catch {
-    return emptyStats;
+function CardFace({ card, hidden = false, winner = false }: { card: Card | null; hidden?: boolean; winner?: boolean }) {
+  if (hidden || !card) {
+    return <div className="playing-card card-back" aria-label="Face-down card"><span>♠</span><i>SWIFT</i><b>♠</b></div>;
   }
+  const red = card.suit === 'hearts' || card.suit === 'diamonds';
+  return (
+    <div className={`playing-card ${red ? 'suit-red' : 'suit-black'} ${winner ? 'card-winner' : ''}`}>
+      <img src={`/assets/card${card.rank}.png`} alt={rankName(card.rank)} draggable="false" />
+      <span className="card-suit">{SUIT_SYMBOL[card.suit]}</span>
+      <span className="card-rank">{rankName(card.rank)}</span>
+    </div>
+  );
 }
 
 function App() {
-  const [playerCard, setPlayerCard] = useState(2);
-  const [cpuCard, setCpuCard] = useState(2);
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [mode, setMode] = useState<Mode>('classic');
+  const [warStyle, setWarStyle] = useState<WarStyle>('standard');
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [playerDeck, setPlayerDeck] = useState<Card[]>([]);
+  const [cpuDeck, setCpuDeck] = useState<Card[]>([]);
   const [playerScore, setPlayerScore] = useState(0);
   const [cpuScore, setCpuScore] = useState(0);
   const [round, setRound] = useState(0);
-  const [history, setHistory] = useState<Round[]>([]);
-  const [message, setMessage] = useState('Ready when you are');
-  const [hasPlayed, setHasPlayed] = useState(false);
+  const [battle, setBattle] = useState<Battle | null>(null);
+  const [history, setHistory] = useState<Battle[]>([]);
+  const [message, setMessage] = useState('Choose your game and enter the arena.');
   const [isDealing, setIsDealing] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(false);
-  const [stats, setStats] = useState<Stats>(loadStats);
+  const [career, setCareer] = useState<Career>(loadCareer);
 
-  const gameOver = playerScore >= TARGET_SCORE || cpuScore >= TARGET_SCORE;
-  const winner = playerScore >= TARGET_SCORE ? 'You win the match!' : 'CPU wins the match';
+  const gameWinner: Outcome | null = screen !== 'finished'
+    ? null
+    : mode === 'quick'
+      ? playerScore === cpuScore ? 'tie' : playerScore > cpuScore ? 'player' : 'cpu'
+      : playerDeck.length === 0 && cpuDeck.length === 0
+        ? 'tie'
+        : playerDeck.length > 0 ? 'player' : 'cpu';
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STATS_KEY, JSON.stringify(stats));
-    } catch {
-      // Private browsing or storage restrictions should not interrupt a match.
-    }
-  }, [stats]);
+    try { window.localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch { /* storage is optional */ }
+  }, [career]);
 
-  const deal = useCallback(() => {
-    if (gameOver || isDealing) return;
-
-    let nextPlayer = drawRandomCard();
-    let nextCpu = drawRandomCard();
-    let warCount = 0;
-
-    // A tied battle escalates: three hidden draws, then a face-up showdown.
-    while (nextPlayer === nextCpu && warCount < MAX_WARS_PER_ROUND) {
-      warCount += 1;
-      for (let card = 0; card < 3; card += 1) {
-        drawRandomCard();
-        drawRandomCard();
-      }
-      nextPlayer = drawRandomCard();
-      nextCpu = drawRandomCard();
-    }
-
-    const nextRound = round + 1;
-    const result: Side =
-      nextPlayer > nextCpu ? 'player' : nextCpu > nextPlayer ? 'cpu' : 'tie';
-
-    setIsDealing(true);
-    setHasPlayed(true);
-    setPlayerCard(nextPlayer);
-    setCpuCard(nextCpu);
-    setRound(nextRound);
-    setHistory((current) => [
-      { player: nextPlayer, cpu: nextCpu, winner: result, number: nextRound, wars: warCount },
-      ...current,
-    ].slice(0, 5));
-
-    if (result === 'player') {
-      setPlayerScore((score) => score + 1);
-      setStats((current) => ({
-        ...current,
-        roundsWon: current.roundsWon + 1,
-        warsWon: current.warsWon + (warCount > 0 ? 1 : 0),
-      }));
-      setMessage(warCount
-        ? `You won the war after ${warCount} showdown${warCount === 1 ? '' : 's'} — point to you!`
-        : `${cardName(nextPlayer)} beats ${cardName(nextCpu)} — point to you!`);
-      playCue(soundEnabled, true);
-    } else if (result === 'cpu') {
-      setCpuScore((score) => score + 1);
-      setStats((current) => ({ ...current, roundsLost: current.roundsLost + 1 }));
-      setMessage(warCount
-        ? `CPU survived ${warCount} war showdown${warCount === 1 ? '' : 's'} and takes the point.`
-        : `${cardName(nextCpu)} beats ${cardName(nextPlayer)} — CPU takes it.`);
-      playCue(soundEnabled, false);
-    } else {
-      setStats((current) => ({ ...current, ties: current.ties + 1 }));
-      setMessage('An unbelievable stalemate. No points this round.');
-      playCue(soundEnabled, false);
-    }
-
-    window.setTimeout(() => setIsDealing(false), 420);
-  }, [gameOver, isDealing, round, soundEnabled]);
-
-  const reset = useCallback(() => {
-    setPlayerCard(2);
-    setCpuCard(2);
+  const startGame = useCallback(() => {
+    const deck = makeDeck();
+    setPlayerDeck(deck.slice(0, 26));
+    setCpuDeck(deck.slice(26));
     setPlayerScore(0);
     setCpuScore(0);
     setRound(0);
+    setBattle(null);
     setHistory([]);
-    setMessage('New match. Make your move!');
-    setHasPlayed(false);
+    setMessage(mode === 'classic' ? 'Classic War. Win every card you can.' : `Quick match. First to ${TARGET_SCORE} points wins.`);
     setIsDealing(false);
-  }, []);
+    setScreen('playing');
+  }, [mode]);
 
-  const resetStats = useCallback(() => {
-    setStats(emptyStats);
+  const finishGame = useCallback((result: Outcome) => {
+    setScreen('finished');
+    setMessage(result === 'player' ? 'Victory is yours. The table belongs to you.' : result === 'cpu' ? 'The CPU takes the match. Run it back?' : 'An even match. Nobody takes the crown.');
+    setCareer((current) => ({
+      ...current,
+      matches: current.matches + 1,
+      wins: current.wins + (result === 'player' ? 1 : 0),
+      losses: current.losses + (result === 'cpu' ? 1 : 0),
+      streak: result === 'player' ? current.streak + 1 : result === 'cpu' ? 0 : current.streak,
+      bestStreak: result === 'player' ? Math.max(current.bestStreak, current.streak + 1) : current.bestStreak,
+    }));
+    playCue(soundEnabled, result === 'player');
+  }, [soundEnabled]);
+
+  const deal = useCallback(() => {
+    if (screen !== 'playing' || isDealing || playerDeck.length === 0 || cpuDeck.length === 0) return;
+
+    const nextPlayerDeck = [...playerDeck];
+    const nextCpuDeck = [...cpuDeck];
+    const pile: Card[] = [];
+    let playerFace = nextPlayerDeck.shift()!;
+    let cpuFace = nextCpuDeck.shift()!;
+    pile.push(playerFace, cpuFace);
+    let wars = 0;
+    let result: Outcome = 'tie';
+
+    while (result === 'tie') {
+      if (playerFace.rank > cpuFace.rank) result = 'player';
+      else if (cpuFace.rank > playerFace.rank) result = 'cpu';
+      else {
+        wars += 1;
+        let playerCanContinue = true;
+        let cpuCanContinue = true;
+        for (let i = 0; i < BURN_COUNT[warStyle]; i += 1) {
+          const p = nextPlayerDeck.shift();
+          const c = nextCpuDeck.shift();
+          if (p) pile.push(p); else playerCanContinue = false;
+          if (c) pile.push(c); else cpuCanContinue = false;
+        }
+        const pFace = nextPlayerDeck.shift();
+        const cFace = nextCpuDeck.shift();
+        if (pFace) pile.push(pFace);
+        if (cFace) pile.push(cFace);
+        if (!pFace || !cFace) {
+          result = pFace ? 'player' : cFace ? 'cpu' : playerCanContinue && cpuCanContinue ? 'tie' : playerCanContinue ? 'player' : cpuCanContinue ? 'cpu' : 'tie';
+          break;
+        }
+        playerFace = pFace;
+        cpuFace = cFace;
+      }
+    }
+
+    if (result === 'tie') {
+      // Both sides ran out at the same time; the match is a draw.
+      setPlayerDeck(nextPlayerDeck);
+      setCpuDeck(nextCpuDeck);
+      setBattle({ player: playerFace, cpu: cpuFace, outcome: result, wars, round: round + 1 });
+      setRound((value) => value + 1);
+      setHistory((items) => [{ player: playerFace, cpu: cpuFace, outcome: result, wars, round: round + 1 }, ...items].slice(0, 6));
+      setIsDealing(true);
+      window.setTimeout(() => { setIsDealing(false); finishGame('tie'); }, 360);
+      return;
+    }
+
+    if (mode === 'classic') {
+      if (result === 'player') nextPlayerDeck.push(...pile);
+      else nextCpuDeck.push(...pile);
+    } else if (result === 'player') {
+      setPlayerScore((score) => score + 1);
+    } else {
+      setCpuScore((score) => score + 1);
+    }
+
+    const nextRound = round + 1;
+    const record: Battle = { player: playerFace, cpu: cpuFace, outcome: result, wars, round: nextRound };
+    setPlayerDeck(nextPlayerDeck);
+    setCpuDeck(nextCpuDeck);
+    setBattle(record);
+    setRound(nextRound);
+    setHistory((items) => [record, ...items].slice(0, 6));
+    setCareer((current) => ({ ...current, wars: current.wars + wars }));
+
+    const roundText = wars > 0 ? `War ×${wars}: ` : '';
+    setMessage(result === 'player'
+      ? `${roundText}${rankName(playerFace.rank)} ${SUIT_SYMBOL[playerFace.suit]} beats ${rankName(cpuFace.rank)} ${SUIT_SYMBOL[cpuFace.suit]} — your pile!`
+      : `${roundText}${rankName(cpuFace.rank)} ${SUIT_SYMBOL[cpuFace.suit]} beats ${rankName(playerFace.rank)} ${SUIT_SYMBOL[playerFace.suit]} — CPU takes it.`);
+    setIsDealing(true);
+
+    const quickWinner = mode === 'quick'
+      ? (playerScore + (result === 'player' ? 1 : 0) >= TARGET_SCORE ? 'player'
+        : cpuScore + (result === 'cpu' ? 1 : 0) >= TARGET_SCORE ? 'cpu'
+          : nextPlayerDeck.length === 0 || nextCpuDeck.length === 0
+            ? playerScore + (result === 'player' ? 1 : 0) === cpuScore + (result === 'cpu' ? 1 : 0) ? 'tie'
+              : playerScore + (result === 'player' ? 1 : 0) > cpuScore + (result === 'cpu' ? 1 : 0) ? 'player' : 'cpu'
+            : null)
+      : nextPlayerDeck.length === 0 || nextCpuDeck.length === 0
+        ? nextPlayerDeck.length === 0 && nextCpuDeck.length === 0 ? 'tie' : nextPlayerDeck.length > 0 ? 'player' : 'cpu'
+        : null;
+
+    window.setTimeout(() => {
+      setIsDealing(false);
+      if (quickWinner) finishGame(quickWinner);
+      else playCue(soundEnabled, result === 'player');
+    }, 360);
+  }, [screen, isDealing, playerDeck, cpuDeck, warStyle, mode, round, playerScore, cpuScore, finishGame, soundEnabled]);
+
+  const backToMenu = useCallback(() => {
+    setScreen('menu');
+    setIsDealing(false);
+    setMessage('Choose your game and enter the arena.');
   }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        if (gameOver) reset();
-        else deal();
-      }
+      if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLButtonElement || event.target instanceof HTMLSelectElement) return;
+      event.preventDefault();
+      if (screen === 'playing') deal();
+      else if (screen === 'finished') startGame();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deal, gameOver, reset]);
+  }, [screen, deal, startGame]);
 
   return (
     <main className="game-shell">
       <div className="ambient ambient-one" aria-hidden="true" />
       <div className="ambient ambient-two" aria-hidden="true" />
-
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Swift Card Game home">
-          <span className="brand-mark">♠</span>
-          <span>SWIFT<span className="brand-light">CARD</span></span>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); backToMenu(); }} aria-label="Swift Card Game home">
+          <span className="brand-mark">♠</span><span>SWIFT<span className="brand-light">CARD</span></span>
         </a>
         <div className="topbar-actions">
-          <button className="sound-toggle" onClick={() => setSoundEnabled((enabled) => !enabled)} aria-pressed={soundEnabled}>
+          <button className="sound-toggle" onClick={() => setSoundEnabled((value) => !value)} aria-pressed={soundEnabled}>
             <span>{soundEnabled ? '♫' : '♪'}</span> SOUND {soundEnabled ? 'ON' : 'OFF'}
           </button>
-          <div className="topbar-meta">
-            <span className="live-dot" />
-            <span>LOCAL MATCH</span>
-          </div>
+          <div className="topbar-meta"><span className="live-dot" /><span>52-CARD DECK</span></div>
         </div>
       </header>
 
-      <section className="game-content" aria-label="Card game">
-        <div className="intro">
-          <p className="eyebrow">THE CLASSIC CARD BATTLE</p>
-          <h1>Ready to go <span>to war?</span></h1>
-          <p className="intro-copy">Higher card wins. Ties trigger a War showdown. First to {TARGET_SCORE} points takes the crown.</p>
-        </div>
-
-        <section className="scoreboard" aria-label="Scoreboard">
-          <div className={`score-side ${playerScore > cpuScore ? 'is-ahead' : ''}`}>
-            <span className="score-label">YOU</span>
-            <strong>{playerScore.toString().padStart(2, '0')}</strong>
-            <span className="score-caption">PLAYER</span>
+      {screen === 'menu' && (
+        <section className="menu-screen">
+          <div className="intro menu-intro">
+            <p className="eyebrow">SHUFFLE UP. SHOW DOWN.</p>
+            <h1>Every card has <span>a story.</span></h1>
+            <p className="intro-copy">A classic battle of luck, nerve, and one very unpredictable deck.</p>
           </div>
-          <div className="score-center">
-            <span className="round-label">ROUND</span>
-            <strong>{String(round).padStart(2, '0')}</strong>
-            <span className="round-divider"><i /></span>
-            <span className="target-label">FIRST TO {TARGET_SCORE}</span>
+          <div className="menu-cards" aria-hidden="true">
+            <div className="menu-card menu-card-one">A<span>♠</span></div>
+            <div className="menu-card menu-card-two">K<span>♥</span></div>
+            <div className="menu-card menu-card-three">Q<span>♦</span></div>
           </div>
-          <div className={`score-side score-side-right ${cpuScore > playerScore ? 'is-ahead' : ''}`}>
-            <span className="score-label">OPPONENT</span>
-            <strong>{cpuScore.toString().padStart(2, '0')}</strong>
-            <span className="score-caption">CPU</span>
-          </div>
-        </section>
-
-        <section className="battlefield" aria-label="Current cards">
-          <div className="player-zone">
-            <div className="zone-heading"><span className="zone-indicator" /> YOUR HAND</div>
-            <div className={`playing-card ${hasPlayed && playerCard > cpuCard ? 'card-winner' : ''} ${isDealing ? 'card-deal' : ''}`}>
-              <img src={`/assets/card${playerCard}.png`} alt={hasPlayed ? cardName(playerCard) : 'Your starting card'} draggable="false" />
-              {hasPlayed && <span className="card-value">{cardName(playerCard)}</span>}
+          <div className="setup-panel">
+            <div className="setup-heading"><span>01</span><div><strong>CHOOSE YOUR GAME</strong><small>Two ways to rule the table</small></div></div>
+            <div className="mode-options">
+              <button className={`mode-option ${mode === 'classic' ? 'selected' : ''}`} onClick={() => setMode('classic')} aria-pressed={mode === 'classic'}>
+                <span className="mode-icon">♛</span><strong>CLASSIC WAR</strong><small>Play the full 52-card deck. Collect every card to win.</small><i>{mode === 'classic' ? 'SELECTED' : 'SELECT'}</i>
+              </button>
+              <button className={`mode-option ${mode === 'quick' ? 'selected' : ''}`} onClick={() => setMode('quick')} aria-pressed={mode === 'quick'}>
+                <span className="mode-icon">⚡</span><strong>QUICK MATCH</strong><small>Fast rounds. First to {TARGET_SCORE} points wins.</small><i>{mode === 'quick' ? 'SELECTED' : 'SELECT'}</i>
+              </button>
             </div>
-            <span className="card-owner">PLAYER</span>
-          </div>
-
-          <div className="versus"><span>VS</span><i /></div>
-
-          <div className="player-zone">
-            <div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div>
-            <div className={`playing-card ${hasPlayed && cpuCard > playerCard ? 'card-winner' : ''} ${isDealing ? 'card-deal' : ''}`}>
-              <img src={`/assets/card${cpuCard}.png`} alt={hasPlayed ? cardName(cpuCard) : 'CPU starting card'} draggable="false" />
-              {hasPlayed && <span className="card-value">{cardName(cpuCard)}</span>}
-            </div>
-            <span className="card-owner">COMPUTER</span>
-          </div>
-        </section>
-
-        <div className={`game-message ${gameOver ? 'message-final' : ''}`} role="status" aria-live="polite">
-          <span className="message-spark">✦</span>
-          {gameOver ? winner : message}
-          <span className="message-spark">✦</span>
-        </div>
-
-        <div className="action-row">
-          <button className="deal-button" onClick={gameOver ? reset : deal} disabled={isDealing}>
-            <span>{gameOver ? 'PLAY AGAIN' : hasPlayed ? 'DEAL NEXT ROUND' : 'DEAL CARDS'}</span>
-            <span className="button-arrow">↗</span>
-          </button>
-          <button className="reset-button" onClick={reset} aria-label="Reset match" title="Reset match">↻</button>
-        </div>
-        <p className="keyboard-hint">PRESS <kbd>SPACE</kbd> TO {gameOver ? 'PLAY AGAIN' : 'DEAL'}</p>
-
-        <section className="history-panel" aria-label="Recent rounds">
-          <div className="history-heading">
-            <span>RECENT ROUNDS</span>
-            <span>{history.length ? 'LAST 5' : 'NO ROUNDS YET'}</span>
-          </div>
-          {history.length ? (
-            <div className="history-list">
-              {history.map((item) => (
-                <div className="history-item" key={item.number}>
-                  <span className="history-round">#{String(item.number).padStart(2, '0')}</span>
-                  <span className="history-cards">{cardName(item.player)} <i>—</i> {cardName(item.cpu)}</span>
-                  <span className={`history-result result-${item.winner}`}>
-                    {item.winner === 'player' ? 'YOU +1' : item.winner === 'cpu' ? 'CPU +1' : 'TIE'}
-                    {item.wars > 0 && <small className="war-count"> · WAR ×{item.wars}</small>}
-                  </span>
-                </div>
+            <div className="setup-heading setup-heading-second"><span>02</span><div><strong>WAR INTENSITY</strong><small>How many cards are burned before a showdown?</small></div></div>
+            <div className="war-options">
+              {(['casual', 'standard', 'brutal'] as WarStyle[]).map((style) => (
+                <button key={style} className={`war-option ${warStyle === style ? 'selected' : ''}`} onClick={() => setWarStyle(style)} aria-pressed={warStyle === style}>
+                  <strong>{style.toUpperCase()}</strong><small>{BURN_COUNT[style]} down</small>
+                </button>
               ))}
             </div>
-          ) : (
-            <p className="empty-history">Your battles will show up here. Deal your first cards.</p>
-          )}
-        </section>
-
-        <section className="stats-panel" aria-label="Career statistics">
-          <div className="stats-heading">
-            <span>YOUR RECORD</span>
-            <button onClick={resetStats} className="stats-reset">RESET STATS</button>
+            <button className="deal-button start-button" onClick={startGame}><span>ENTER THE ARENA</span><span className="button-arrow">↗</span></button>
+            <p className="menu-footnote">A fair shuffle. No pay-to-win. Just you and the cards.</p>
           </div>
-          <div className="stats-grid">
-            <div className="stat-cell"><strong>{stats.roundsWon}</strong><span>ROUNDS WON</span></div>
-            <div className="stat-cell"><strong>{stats.roundsLost}</strong><span>ROUNDS LOST</span></div>
-            <div className="stat-cell"><strong>{stats.warsWon}</strong><span>WARS WON</span></div>
-            <div className="stat-cell"><strong>{stats.ties}</strong><span>STALEMATES</span></div>
-          </div>
-          <p className="stats-note">Stats are saved on this device.</p>
+          <CareerPanel career={career} />
         </section>
-      </section>
+      )}
 
-      <footer className="footer">
-        <span>SWIFTCARDGAME <i>·</i> BUILT FOR THE LOVE OF THE GAME</span>
-        <span>♠ &nbsp; ♥ &nbsp; ♦ &nbsp; ♣</span>
-      </footer>
+      {screen !== 'menu' && (
+        <section className="game-content" aria-label="Card game">
+          <div className="intro">
+            <p className="eyebrow">{mode === 'classic' ? 'CLASSIC WAR · FULL DECK' : `QUICK MATCH · FIRST TO ${TARGET_SCORE}`}</p>
+            <h1>{screen === 'finished' ? <>{gameWinner === 'player' ? 'You own' : gameWinner === 'cpu' ? 'The CPU owns' : 'A perfect'} <span>the table.</span></> : <>Ready to go <span>to war?</span></>}</h1>
+            <p className="intro-copy">{mode === 'classic' ? 'Win the pile and grow your deck. Empty your opponent’s deck to win.' : `Win rounds and reach ${TARGET_SCORE} points before the CPU.`}</p>
+          </div>
+          <section className="scoreboard" aria-label="Scoreboard">
+            <div className={`score-side ${(mode === 'classic' ? playerDeck.length : playerScore) > (mode === 'classic' ? cpuDeck.length : cpuScore) ? 'is-ahead' : ''}`}>
+              <span className="score-label">YOU</span>
+              <strong>{mode === 'classic' ? playerDeck.length : playerScore}</strong>
+              <span className="score-caption">{mode === 'classic' ? 'YOUR DECK' : 'POINTS'}</span>
+            </div>
+            <div className="score-center"><span className="round-label">ROUND</span><strong>{String(round).padStart(2, '0')}</strong><span className="round-divider"><i /></span><span className="target-label">{mode === 'classic' ? '52 CARDS' : `FIRST TO ${TARGET_SCORE}`}</span></div>
+            <div className={`score-side score-side-right ${(mode === 'classic' ? cpuDeck.length : cpuScore) > (mode === 'classic' ? playerDeck.length : playerScore) ? 'is-ahead' : ''}`}>
+              <span className="score-label">OPPONENT</span><strong>{mode === 'classic' ? cpuDeck.length : cpuScore}</strong><span className="score-caption">{mode === 'classic' ? 'CPU DECK' : 'CPU POINTS'}</span>
+            </div>
+          </section>
+          <div className="deck-counts"><span>♠ YOUR DECK <b>{playerDeck.length} CARDS</b></span><span>CPU DECK <b>{cpuDeck.length} CARDS ♣</b></span></div>
+          <section className="battlefield" aria-label="Current cards">
+            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> YOUR HAND</div><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /><span className="card-owner">PLAYER</span></div>
+            <div className="versus"><span>VS</span><i /></div>
+            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /><span className="card-owner">COMPUTER</span></div>
+          </section>
+          <div className={`game-message ${screen === 'finished' ? 'message-final' : ''}`} role="status" aria-live="polite"><span className="message-spark">✦</span>{message}<span className="message-spark">✦</span></div>
+          {battle?.wars ? <p className="war-announcement">⚔ {battle.wars} WAR SHOWDOWN{battle.wars > 1 ? 'S' : ''} · {BURN_COUNT[warStyle]} CARDS DOWN EACH</p> : null}
+          <div className="action-row">
+            {screen === 'playing' ? <button className="deal-button" onClick={deal} disabled={isDealing || playerDeck.length === 0 || cpuDeck.length === 0}><span>{isDealing ? 'COLLECTING...' : 'DEAL NEXT ROUND'}</span><span className="button-arrow">↗</span></button> : <button className="deal-button" onClick={startGame}><span>PLAY AGAIN</span><span className="button-arrow">↗</span></button>}
+            <button className="reset-button" onClick={backToMenu} aria-label="Back to game setup" title="Game setup">⌂</button>
+          </div>
+          <p className="keyboard-hint">PRESS <kbd>SPACE</kbd> TO {screen === 'finished' ? 'PLAY AGAIN' : 'DEAL'}</p>
+          <section className="history-panel" aria-label="Recent rounds">
+            <div className="history-heading"><span>RECENT ROUNDS</span><span>{history.length ? 'LAST 6' : 'NO ROUNDS YET'}</span></div>
+            {history.length ? <div className="history-list">{history.map((item) => <div className="history-item" key={item.round}><span className="history-round">#{String(item.round).padStart(2, '0')}</span><span className="history-cards">{rankName(item.player.rank)} {SUIT_SYMBOL[item.player.suit]} <i>—</i> {rankName(item.cpu.rank)} {SUIT_SYMBOL[item.cpu.suit]}</span><span className={`history-result result-${item.outcome}`}>{item.outcome === 'player' ? 'YOU WIN' : item.outcome === 'cpu' ? 'CPU WINS' : 'DRAW'}{item.wars > 0 ? ` · WAR ×${item.wars}` : ''}</span></div>)}</div> : <p className="empty-history">Your battles will appear here.</p>}
+          </section>
+        </section>
+      )}
+
+      <footer className="footer"><span>SWIFTCARDGAME <i>·</i> BUILT FOR THE LOVE OF THE GAME</span><span>♠ &nbsp; ♥ &nbsp; ♦ &nbsp; ♣</span></footer>
     </main>
+  );
+}
+
+function CareerPanel({ career }: { career: Career }) {
+  return (
+    <section className="stats-panel career-panel" aria-label="Career statistics">
+      <div className="stats-heading"><span>YOUR CAREER</span><span className="career-win-rate">{career.matches ? Math.round((career.wins / career.matches) * 100) : 0}% WIN RATE</span></div>
+      <div className="stats-grid">
+        <div className="stat-cell"><strong>{career.matches}</strong><span>MATCHES</span></div>
+        <div className="stat-cell"><strong>{career.wins}</strong><span>WINS</span></div>
+        <div className="stat-cell"><strong>{career.wars}</strong><span>WARS</span></div>
+        <div className="stat-cell"><strong>{career.bestStreak}</strong><span>BEST STREAK</span></div>
+      </div>
+      <p className="stats-note">Career record is saved on this device.</p>
+    </section>
   );
 }
 
