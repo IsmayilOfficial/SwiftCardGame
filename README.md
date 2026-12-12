@@ -1,6 +1,6 @@
 # SwiftCardGame
 
-A polished, responsive War card game built with React 19, TypeScript, and Vite.
+A premium, responsive War card game built with React 19, TypeScript, and Vite.
 
 ## Game modes
 
@@ -14,23 +14,24 @@ Play from the same shuffled 52-card deck, but cards in each battle are discarded
 
 When ranks tie, each player burns a selected number of face-down cards and then reveals another face-up card:
 - **Casual:** 1 face-down card.
-- **Standard:** 3 face-down cards (traditional War).
+- **Standard:** 3 face-down cards.
 - **Brutal:** 5 face-down cards.
 
 If a player cannot complete a War showdown, the other player wins the battle. If neither can continue, the match is a draw.
 
-## Features
+## Phase 4 polish
 
-- Full 52-card deck with four suits and a randomized shuffle.
-- Classic War and Quick Match game modes.
-- Selectable War intensity.
-- Card counts, round history, and match result screen.
-- Optional sound cues.
+- Card flip, deal, and winner-highlight animations.
+- Victory, defeat, and draw presentation.
+- Optional synthesized sound cues (off by default).
+- Selectable player avatars and three table themes.
+- Installable Progressive Web App with a service worker and offline app shell.
 - Career record saved locally in your browser.
 - Keyboard support, responsive layout, and reduced-motion support.
-- No account or backend required.
 
-> War is fundamentally a game of chance: both players follow the same rules and neither makes strategic choices, so this version offers rule intensity rather than a misleading CPU skill setting.
+## Install
+
+Open the game over HTTPS in a supported browser. When the browser makes installation available, use the **Install** action in the game header or the browser's own install control. The service worker caches the app shell and same-origin game assets for repeat/offline visits after they have been loaded once.
 
 ## Development
 
@@ -52,3 +53,4 @@ npm run build
 - TypeScript
 - Vite
 - Tailwind CSS 4
+- Web App Manifest + Service Worker
