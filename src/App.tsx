@@ -123,9 +123,13 @@ function App() {
   const [career, setCareer] = useState<Career>(loadCareer);
   useEffect(() => {
     const handlePrompt = () => setInstallAvailable(true);
+    const handleUsed = () => setInstallAvailable(false);
     window.addEventListener('swiftcard-prompt-available', handlePrompt);
-    window.addEventListener('swiftcard-prompt-used', () => setInstallAvailable(false));
-    return () => { window.removeEventListener('swiftcard-prompt-available', handlePrompt); };
+    window.addEventListener('swiftcard-prompt-used', handleUsed);
+    return () => {
+      window.removeEventListener('swiftcard-prompt-available', handlePrompt);
+      window.removeEventListener('swiftcard-prompt-used', handleUsed);
+    };
   }, []);
 
   const gameWinner: Outcome | null = screen !== 'finished'
@@ -356,9 +360,9 @@ function App() {
           </section>
           <div className="deck-counts"><span>♠ YOUR DECK <b>{playerDeck.length} CARDS</b></span><span>CPU DECK <b>{cpuDeck.length} CARDS ♣</b></span></div>
           <section className="battlefield" aria-label="Current cards">
-            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> {avatar} YOUR HAND</div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /><span className="card-owner">PLAYER</span></div></div>
+            <div className="player-zone"><div className="zone-heading"><span className="zone-indicator" /> {avatar} YOUR HAND</div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.player ?? null} winner={battle?.outcome === 'player'} /></div><span className="card-owner">PLAYER</span></div>
             <div className="versus"><span>VS</span><i /></div>
-            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /><span className="card-owner">COMPUTER</span></div></div>
+            <div className="player-zone"><div className="zone-heading zone-heading-right">CPU HAND <span className="zone-indicator" /></div><div className={isDealing ? 'card-stage card-stage-dealing' : 'card-stage'}><CardFace card={battle?.cpu ?? null} winner={battle?.outcome === 'cpu'} /></div><span className="card-owner">COMPUTER</span></div>
           </section>
           <div className={`game-message ${screen === 'finished' ? 'message-final' : ''}`} role="status" aria-live="polite"><span className="message-spark">✦</span>{message}<span className="message-spark">✦</span></div>
           {battle?.wars ? <p className="war-announcement">⚔ {battle.wars} WAR SHOWDOWN{battle.wars > 1 ? 'S' : ''} · {BURN_COUNT[warStyle]} CARDS DOWN EACH</p> : null}
