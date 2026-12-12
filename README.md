@@ -10,6 +10,13 @@ A standard 52-card deck is shuffled and split evenly between you and the CPU. Ea
 ### Quick Match
 Play from the same shuffled 52-card deck, but cards in each battle are discarded. The first player to 10 points wins. If a deck runs out first, the current score decides the match.
 
+## Local Duel (Phase 5)
+
+- Play against another person on the same device; no account, server, or network connection is required.
+- Choose **Local Duel** from the lobby. Player 1 and Player 2 share the table and compete for the first to 10 points.
+- The same shuffled 52-card deck, War intensity settings, round history, and victory presentation are used.
+- Local Duel is pass-and-play: both players can see the revealed cards and score on the shared screen.
+
 ## War intensity
 
 When ranks tie, each player burns a selected number of face-down cards and then reveals another face-up card:
@@ -18,6 +25,12 @@ When ranks tie, each player burns a selected number of face-down cards and then 
 - **Brutal:** 5 face-down cards.
 
 If a player cannot complete a War showdown, the other player wins the battle. If neither can continue, the match is a draw.
+
+## Phase 5 multiplayer
+
+- Added a same-device, two-human **Local Duel** mode alongside Classic War and Quick Match.
+- Local Duel uses the existing shuffled deck and first-to-10 scoring, with Player 1 / Player 2 labels throughout the table.
+- No accounts, backend service, or network access are needed for local matches.
 
 ## Phase 4 polish
 
